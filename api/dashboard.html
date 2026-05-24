@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XHS Crawler Dashboard</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --red: #ff2442;
+  --red-light: #fff0f3;
+  --bg: #f5f5f7;
+  --card: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --border: #e8e8ed;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.07), 0 4px 14px rgba(0,0,0,.05);
+  --purple: #6366f1;
+  --purple-light: #eef2ff;
+}
+
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Header ── */
+.header {
+  background: var(--card); border-bottom: 1px solid var(--border);
+  padding: 0 24px; height: 52px; display: flex; align-items: center;
+  justify-content: space-between; flex-shrink: 0; z-index: 10; gap: 20px;
+}
+.header-brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; flex-shrink: 0; }
+.header-brand .dot { width: 22px; height: 22px; background: var(--red); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
+
+/* ── Tabs ── */
+.tabs { display: flex; gap: 4px; background: #f0f0f5; padding: 4px; border-radius: 10px; }
+.tab-btn {
+  padding: 6px 22px; border-radius: 7px; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; border: none; background: transparent; color: var(--muted);
+  transition: all .15s;
+}
+.tab-btn:hover:not(.active) { color: var(--text); background: rgba(255,255,255,.6); }
+.tab-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 5px rgba(0,0,0,.12); }
+
+/* ── Status pill ── */
+.status-pill {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 14px; border-radius: 20px; font-size: 12.5px; font-weight: 600;
+  transition: all .3s; flex-shrink: 0;
+}
+.status-pill .dot-indicator { width: 7px; height: 7px; border-radius: 50%; }
+.s-idle    { background: #f2f2f7; color: var(--muted); }
+.s-idle    .dot-indicator { background: #a0a0a8; }
+.s-running { background: #e6f9ee; color: #1b7a3c; }
+.s-running .dot-indicator { background: #34c759; animation: pulse 1.2s ease infinite; }
+.s-stopping { background: #fff3e0; color: #b05b00; }
+.s-stopping .dot-indicator { background: #ff9500; }
+.s-error   { background: #ffe8e8; color: #c0392b; }
+.s-error   .dot-indicator { background: #ff3b30; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+
+/* ── Tab panels ── */
+.tab-panel { display: none; flex: 1; flex-direction: column; min-height: 0; }
+.tab-panel.active { display: flex; }
+
+/* ── Controls bar ── */
+.controls {
+  background: var(--card); border-bottom: 1px solid var(--border);
+  padding: 10px 24px; display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+.controls input[type="text"] {
+  flex: 1; max-width: 340px; padding: 7px 14px;
+  border: 1.5px solid var(--border); border-radius: 8px; font-size: 14px; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.controls input[type="text"]:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(255,36,66,.12); }
+.controls label { font-size: 13px; color: var(--muted); }
+.controls select {
+  padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13px;
+  background: var(--card); outline: none; cursor: pointer;
+}
+.btn {
+  padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  cursor: pointer; border: none; transition: all .15s; white-space: nowrap;
+}
+.btn-primary { background: var(--red); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #d9001c; transform: translateY(-1px); }
+.btn-ghost { background: transparent; color: var(--muted); border: 1.5px solid var(--border); }
+.btn-ghost:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.btn-danger { background: #ff3b30; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #d32f2f; }
+.btn-ai { background: var(--purple); color: #fff; }
+.btn-ai:hover:not(:disabled) { background: #4f46e5; transform: translateY(-1px); }
+.btn:disabled { opacity: .4; cursor: not-allowed; transform: none !important; }
+.sep { width: 1px; height: 24px; background: var(--border); }
+
+/* ── Crawler tab layout ── */
+.crawler-main { display: grid; grid-template-columns: 1fr 340px; flex: 1; min-height: 0; }
+.left { overflow-y: auto; padding: 18px 24px; }
+
+/* Stats */
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+.stat-card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.stat-value { font-size: 28px; font-weight: 800; line-height: 1; margin-bottom: 5px; color: var(--text); }
+.stat-value.red { color: var(--red); }
+.stat-value.purple { color: var(--purple); }
+.stat-value.green { color: #16a34a; }
+.stat-value.orange { color: #ea580c; }
+.stat-label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+
+/* Section */
+.section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.section-title { font-size: 14px; font-weight: 700; }
+.section-meta { font-size: 12px; color: var(--muted); }
+
+/* Filter bar */
+.filter-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.filter-btn {
+  padding: 4px 13px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  cursor: pointer; border: 1.5px solid var(--border); background: var(--card); color: var(--muted);
+  transition: all .12s;
+}
+.filter-btn.active { background: var(--red); color: #fff; border-color: var(--red); }
+
+/* Posts grid */
+.posts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.post-card {
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+  border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column;
+  transition: transform .15s, box-shadow .15s;
+}
+.post-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.1); }
+.post-card-top { padding: 13px 13px 9px; flex: 1; }
+.post-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+.type-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.badge-video { background: #e8f0fe; color: #1a73e8; }
+.badge-normal { background: #f3e8fd; color: #7b1fa2; }
+.post-date { font-size: 11px; color: var(--muted); }
+.post-title { font-size: 13.5px; font-weight: 700; margin-bottom: 5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.post-desc { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 9px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.post-author { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+.author-avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--red-light); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--red); flex-shrink: 0; }
+.author-name { font-size: 12px; font-weight: 600; }
+.post-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 9px; }
+.pstat { text-align: center; }
+.pstat-val { font-size: 12.5px; font-weight: 700; }
+.pstat-icon { font-size: 10.5px; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { font-size: 11px; color: var(--red); background: var(--red-light); padding: 2px 8px; border-radius: 5px; font-weight: 500; }
+
+/* Analysis section in post cards */
+.analysis-section { border-top: 1px solid var(--border); padding: 9px 13px 11px; background: #fafafa; }
+.analysis-header { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--purple); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; }
+.analysis-summary { font-size: 12px; line-height: 1.55; color: var(--text); margin-bottom: 7px; }
+.analysis-stocks { display: flex; flex-wrap: wrap; gap: 4px; }
+.stock-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 5px; }
+.intent-buy     { background: #dcfce7; color: #166534; }
+.intent-sell    { background: #fee2e2; color: #991b1b; }
+.intent-hold    { background: #fff7ed; color: #9a3412; }
+.intent-mention { background: #eff6ff; color: #1e40af; }
+.intent-badge { font-size: 9.5px; opacity: .75; font-weight: 700; text-transform: uppercase; }
+.analysis-loading { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.analysis-error { font-size: 11px; color: #c0392b; background: #ffe8e8; padding: 5px 9px; border-radius: 5px; }
+.no-stocks { font-size: 11px; color: var(--muted); font-style: italic; }
+.mini-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #ddd; border-top-color: var(--purple); border-radius: 50%; animation: spin .7s linear infinite; }
+
+.post-card-footer { border-top: 1px solid var(--border); display: flex; }
+.post-link { flex: 1; display: block; text-align: center; padding: 8px; font-size: 12px; color: var(--red); text-decoration: none; font-weight: 600; transition: background .12s; }
+.post-link:hover { background: var(--red-light); }
+
+/* Empty */
+.empty-state { text-align: center; padding: 56px 24px; color: var(--muted); }
+.empty-icon { font-size: 48px; margin-bottom: 12px; }
+.empty-title { font-size: 15px; font-weight: 600; margin-bottom: 5px; color: var(--text); }
+.empty-sub { font-size: 12.5px; line-height: 1.6; }
+
+.spinner { display: inline-block; width: 16px; height: 16px; border: 2.5px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Log panel ── */
+.right { border-left: 1px solid var(--border); background: #161b22; display: flex; flex-direction: column; min-height: 0; }
+.log-panel-header { padding: 11px 16px; border-bottom: 1px solid #30363d; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.log-panel-title { color: #e6edf3; font-size: 13px; font-weight: 700; font-family: monospace; }
+.log-clear { font-size: 11px; color: #7d8590; background: none; border: none; cursor: pointer; }
+.log-clear:hover { color: #e6edf3; }
+.log-output { flex: 1; overflow-y: auto; padding: 8px 12px; font-family: 'SF Mono','Consolas','Courier New',monospace; font-size: 11px; line-height: 1.65; }
+.log-output::-webkit-scrollbar { width: 4px; }
+.log-output::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
+.log-line { padding: 1px 3px; border-radius: 3px; word-break: break-all; }
+.log-line:hover { background: rgba(255,255,255,.03); }
+.ts { color: #484f58; margin-right: 4px; }
+.lv { font-weight: 700; margin-right: 4px; font-size: 10px; }
+.lv-info { color: #58a6ff; } .lv-error { color: #ff7b72; } .lv-warning { color: #d29922; } .lv-success { color: #3fb950; } .lv-debug { color: #484f58; }
+.msg-info { color: #e6edf3; } .msg-error { color: #ffa198; } .msg-warning { color: #e3b341; } .msg-success { color: #7ee787; } .msg-debug { color: #7d8590; }
+.log-placeholder { color: #484f58; text-align: center; padding: 40px 16px; font-size: 11.5px; }
+.ws-indicator { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+.ws-on { background: #3fb950; } .ws-off { background: #484f58; }
+
+/* ════════════════════════════════════════
+   ANALYSIS TAB
+═══════════════════════════════════════ */
+.analysis-tab-body { flex: 1; overflow-y: auto; padding: 20px 28px; }
+
+/* Analysis stats */
+.analysis-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+
+/* Stock rankings */
+.stocks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-bottom: 28px; }
+.stock-rank-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 13px 14px; box-shadow: var(--shadow);
+}
+.stock-rank-name { font-size: 13.5px; font-weight: 700; margin-bottom: 2px; }
+.stock-rank-code { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+.stock-rank-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.stock-count-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 5px; }
+.stock-rank-total { font-size: 11px; color: var(--muted); margin-top: 7px; }
+.no-data-msg { color: var(--muted); font-size: 13px; padding: 20px 0; }
+
+/* Analyzed post list */
+.analyzed-list { display: flex; flex-direction: column; gap: 10px; }
+.analyzed-item {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 16px; box-shadow: var(--shadow); display: grid;
+  grid-template-columns: 1fr auto; gap: 10px;
+}
+.analyzed-left {}
+.analyzed-title { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; line-height: 1.4; }
+.analyzed-meta { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+.analyzed-summary {
+  font-size: 12.5px; line-height: 1.6; color: var(--text);
+  background: var(--purple-light); border-left: 3px solid var(--purple);
+  padding: 7px 11px; border-radius: 0 6px 6px 0; margin-bottom: 8px;
+}
+.analyzed-stocks { display: flex; flex-wrap: wrap; gap: 4px; }
+.analyzed-right { display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
+.analyzed-link { font-size: 12px; color: var(--red); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.analyzed-link:hover { text-decoration: underline; }
+.analyzed-stats-mini { display: flex; gap: 10px; color: var(--muted); font-size: 11.5px; }
+
+.section-divider { font-size: 14px; font-weight: 700; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.section-divider span { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+.analyze-prompt {
+  background: var(--purple-light); border: 1px solid #c7d2fe; border-radius: 10px;
+  padding: 16px 20px; text-align: center; color: var(--purple); font-size: 13px;
+  margin-bottom: 20px;
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="header-brand">
+    <div class="dot">小</div>
+    XHS Dashboard
+  </div>
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('crawler', this)">🕷 Crawler</button>
+    <button class="tab-btn" onclick="switchTab('analysis', this)" id="analysis-tab-btn">✦ Analysis</button>
+  </nav>
+  <div id="status-pill" class="status-pill s-idle">
+    <span class="dot-indicator"></span>
+    <span id="status-text">Idle</span>
+  </div>
+</header>
+
+<!-- ════════ TAB 1: CRAWLER ════════ -->
+<div id="tab-crawler" class="tab-panel active">
+
+  <div class="controls">
+    <label>Keywords</label>
+    <input type="text" id="keywords" placeholder="e.g. 股票, 理财, 投资" value="股票">
+    <label>Login</label>
+    <select id="login-type">
+      <option value="qrcode">QR Code</option>
+      <option value="cookie">Cookie</option>
+    </select>
+    <div class="sep"></div>
+    <button class="btn btn-primary" id="start-btn" onclick="startCrawler()">▶ Start Crawling</button>
+    <button class="btn btn-danger" id="stop-btn" onclick="stopCrawler()" disabled>■ Stop</button>
+    <div class="sep"></div>
+    <button class="btn btn-ghost" onclick="loadData()">↻ Refresh</button>
+    <button class="btn btn-ai" id="analyze-btn" onclick="analyzeAllPosts()">✦ Analyze Posts</button>
+  </div>
+
+  <div class="crawler-main">
+    <div class="left">
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-value red" id="stat-posts">—</div><div class="stat-label">Total Posts</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-comments">—</div><div class="stat-label">Total Comments</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-authors">—</div><div class="stat-label">Unique Authors</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-keywords">—</div><div class="stat-label">Keywords</div></div>
+      </div>
+      <div class="section-header">
+        <span class="section-title">Posts</span>
+        <span class="section-meta" id="posts-meta"></span>
+      </div>
+      <div class="filter-bar" id="filter-bar"></div>
+      <div id="posts-container"></div>
+    </div>
+
+    <div class="right">
+      <div class="log-panel-header">
+        <span class="log-panel-title"><span class="ws-indicator" id="ws-dot"></span>Live Logs</span>
+        <button class="log-clear" onclick="clearLogs()">Clear</button>
+      </div>
+      <div class="log-output" id="log-output">
+        <div class="log-placeholder">Logs will appear here when the crawler runs.</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /tab-crawler -->
+
+<!-- ════════ TAB 2: ANALYSIS ════════ -->
+<div id="tab-analysis" class="tab-panel">
+  <div class="analysis-tab-body" id="analysis-tab-body">
+    <div class="empty-state" id="analysis-empty">
+      <div class="empty-icon">✦</div>
+      <div class="empty-title">No analysis yet</div>
+      <div class="empty-sub">Go to the <strong>Crawler</strong> tab, load posts, then click <strong>✦ Analyze Posts</strong>.</div>
+    </div>
+    <div id="analysis-content" style="display:none">
+
+      <!-- Summary stats -->
+      <div class="analysis-stats" id="analysis-stats-row"></div>
+
+      <!-- Stock rankings -->
+      <div class="section-divider" id="stocks-header">
+        Stock Mentions <span id="stocks-header-count"></span>
+      </div>
+      <div class="stocks-grid" id="stocks-grid"></div>
+
+      <!-- Analyzed posts list -->
+      <div class="section-divider" id="analyzed-posts-header">
+        Analyzed Posts <span id="analyzed-posts-count"></span>
+      </div>
+      <div class="analyzed-list" id="analyzed-list"></div>
+    </div>
+  </div>
+</div><!-- /tab-analysis -->
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let allPosts = [];
+let activeFilter = 'all';
+let logWs = null, statusWs = null;
+let crawlerRunning = false;
+const analysisCache = {}; // note_id -> { summary, stocks, error }
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  loadData();
+  connectWebSockets();
+  pollStatus();
+});
+
+// ─── Tab switching ─────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'analysis') renderAnalysisSummary();
+}
+
+// ─── Data loading ─────────────────────────────────────────────────────────────
+async function loadData() {
+  try {
+    const res = await fetch('/api/data/files?platform=xhs');
+    if (!res.ok) return;
+    const { files } = await res.json();
+    const contentFiles = files.filter(f => f.name.includes('content') && (f.type === 'jsonl' || f.type === 'json'));
+    const commentFiles = files.filter(f => f.name.includes('comment'));
+
+    allPosts = [];
+    for (const file of contentFiles) {
+      try {
+        const r = await fetch(`/api/data/files/${file.path}?preview=true&limit=500`);
+        if (!r.ok) continue;
+        const { data } = await r.json();
+        if (Array.isArray(data)) allPosts.push(...data);
+      } catch (_) {}
+    }
+
+    let totalComments = 0;
+    for (const f of commentFiles) totalComments += f.record_count || 0;
+
+    renderStats(allPosts, totalComments);
+    renderFilters(allPosts);
+    renderPosts(allPosts, activeFilter);
+  } catch (e) { console.error('loadData', e); }
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+function renderStats(posts, totalComments) {
+  document.getElementById('stat-posts').textContent = posts.length.toLocaleString();
+  document.getElementById('stat-comments').textContent = totalComments.toLocaleString();
+  document.getElementById('stat-authors').textContent = new Set(posts.map(p => p.user_id).filter(Boolean)).size.toLocaleString();
+  document.getElementById('stat-keywords').textContent = new Set(posts.map(p => p.source_keyword).filter(Boolean)).size.toLocaleString();
+}
+
+// ─── Filters ──────────────────────────────────────────────────────────────────
+function renderFilters(posts) {
+  const keywords = [...new Set(posts.map(p => p.source_keyword).filter(Boolean))];
+  const bar = document.getElementById('filter-bar');
+  bar.innerHTML = '';
+  bar.appendChild(makeFilterBtn('All', 'all'));
+  keywords.forEach(kw => bar.appendChild(makeFilterBtn(kw, kw)));
+}
+
+function makeFilterBtn(label, value) {
+  const b = document.createElement('button');
+  b.className = 'filter-btn' + (value === activeFilter ? ' active' : '');
+  b.textContent = label;
+  b.onclick = () => {
+    activeFilter = value;
+    document.querySelectorAll('.filter-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    renderPosts(allPosts, activeFilter);
+  };
+  return b;
+}
+
+// ─── Posts rendering ──────────────────────────────────────────────────────────
+function renderPosts(posts, filter) {
+  const filtered = filter === 'all' ? posts : posts.filter(p => p.source_keyword === filter);
+  const container = document.getElementById('posts-container');
+  document.getElementById('posts-meta').textContent = `${filtered.length} post${filtered.length !== 1 ? 's' : ''}`;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-title">No posts yet</div><div class="empty-sub">Enter keywords above and click <strong>Start Crawling</strong>.</div></div>`;
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = 'posts-grid';
+  filtered.forEach(p => grid.appendChild(makePostCard(p)));
+  container.innerHTML = '';
+  container.appendChild(grid);
+}
+
+function makePostCard(p) {
+  const card = document.createElement('div');
+  card.className = 'post-card';
+  card.dataset.noteId = p.note_id || '';
+
+  const date = p.time ? new Date(p.time).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '';
+  const isVideo = p.type === 'video';
+  const tags = parseTags(p.tag_list);
+  const initial = (p.nickname || '?')[0].toUpperCase();
+
+  const top = document.createElement('div');
+  top.className = 'post-card-top';
+  top.innerHTML = `
+    <div class="post-meta">
+      <span class="type-badge ${isVideo ? 'badge-video' : 'badge-normal'}">${isVideo ? '▶ Video' : '✦ Post'}</span>
+      <span class="post-date">${date}</span>
+    </div>
+    ${p.title ? `<div class="post-title">${esc(p.title)}</div>` : ''}
+    ${p.desc  ? `<div class="post-desc">${esc(p.desc)}</div>` : ''}
+    <div class="post-author">
+      <div class="author-avatar">${esc(initial)}</div>
+      <span class="author-name">${esc(p.nickname || 'Unknown')}</span>
+      ${p.ip_location ? `<span style="font-size:10.5px;color:var(--muted)">· ${esc(p.ip_location)}</span>` : ''}
+    </div>
+    <div class="post-stats">
+      <div class="pstat"><div class="pstat-val">${fmt(p.liked_count)}</div><div class="pstat-icon">❤️ Likes</div></div>
+      <div class="pstat"><div class="pstat-val">${fmt(p.comment_count)}</div><div class="pstat-icon">💬 Cmts</div></div>
+      <div class="pstat"><div class="pstat-val">${fmt(p.collected_count)}</div><div class="pstat-icon">⭐ Saved</div></div>
+      <div class="pstat"><div class="pstat-val">${fmt(p.share_count)}</div><div class="pstat-icon">↗ Share</div></div>
+    </div>
+    ${tags.length ? `<div class="tags">${tags.slice(0,4).map(t=>`<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+  `;
+  card.appendChild(top);
+
+  const analysisDiv = document.createElement('div');
+  analysisDiv.className = 'analysis-section';
+  analysisDiv.dataset.analysisFor = p.note_id || '';
+  if (analysisCache[p.note_id]) {
+    renderAnalysisInto(analysisDiv, analysisCache[p.note_id]);
+  } else {
+    analysisDiv.innerHTML = `<div style="font-size:11px;color:#b0b0b8;font-style:italic;">Click <strong>✦ Analyze Posts</strong> to get AI summary &amp; stock signals.</div>`;
+  }
+  card.appendChild(analysisDiv);
+
+  if (p.note_url) {
+    const footer = document.createElement('div');
+    footer.className = 'post-card-footer';
+    footer.innerHTML = `<a class="post-link" href="${esc(p.note_url)}" target="_blank" rel="noopener">View on Xiaohongshu ↗</a>`;
+    card.appendChild(footer);
+  }
+  return card;
+}
+
+function renderAnalysisInto(div, data) {
+  if (data.error) {
+    div.innerHTML = `<div class="analysis-error">Analysis error: ${esc(data.error)}</div>`;
+    return;
+  }
+  const stockPills = makeStockPills(data.stocks || []);
+  div.innerHTML = `
+    <div class="analysis-header">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      AI Analysis
+    </div>
+    ${data.summary ? `<div class="analysis-summary">${esc(data.summary)}</div>` : ''}
+    ${stockPills || `<div class="no-stocks">No specific stocks identified.</div>`}
+  `;
+}
+
+function makeStockPills(stocks) {
+  if (!stocks || !stocks.length) return '';
+  const intentLabel = { buy:'BUY', sell:'SELL', hold:'HOLD', mention:'' };
+  return `<div class="analysis-stocks">${stocks.map(s => {
+    const lbl = intentLabel[s.intent] ? `<span class="intent-badge">${intentLabel[s.intent]}</span> ` : '';
+    const code = s.code ? ` <span style="opacity:.6">(${esc(s.code)})</span>` : '';
+    return `<span class="stock-pill intent-${esc(s.intent)}">${lbl}${esc(s.name)}${code}</span>`;
+  }).join('')}</div>`;
+}
+
+// ─── Analysis Summary Tab ─────────────────────────────────────────────────────
+function renderAnalysisSummary() {
+  const analyzed = Object.values(analysisCache).filter(a => !a.error && a.summary);
+
+  if (analyzed.length === 0) {
+    document.getElementById('analysis-empty').style.display = '';
+    document.getElementById('analysis-content').style.display = 'none';
+    return;
+  }
+  document.getElementById('analysis-empty').style.display = 'none';
+  document.getElementById('analysis-content').style.display = '';
+
+  // Aggregate stocks
+  const stockMap = {};
+  let buyTotal = 0, sellTotal = 0;
+  analyzed.forEach(a => {
+    (a.stocks || []).forEach(s => {
+      const key = s.name.toLowerCase();
+      if (!stockMap[key]) stockMap[key] = { name: s.name, code: s.code, buy:0, sell:0, hold:0, mention:0 };
+      stockMap[key][s.intent] = (stockMap[key][s.intent] || 0) + 1;
+      if (s.intent === 'buy') buyTotal++;
+      if (s.intent === 'sell') sellTotal++;
+    });
+  });
+  const uniqueStocks = Object.values(stockMap);
+  const sortedStocks = uniqueStocks.sort((a,b) => (b.buy+b.sell+b.hold+b.mention) - (a.buy+a.sell+a.hold+a.mention));
+
+  // Stats row
+  const statsRow = document.getElementById('analysis-stats-row');
+  statsRow.innerHTML = `
+    <div class="stat-card"><div class="stat-value purple">${analyzed.length.toLocaleString()}</div><div class="stat-label">Analyzed Posts</div></div>
+    <div class="stat-card"><div class="stat-value">${uniqueStocks.length.toLocaleString()}</div><div class="stat-label">Unique Stocks</div></div>
+    <div class="stat-card"><div class="stat-value green">${buyTotal.toLocaleString()}</div><div class="stat-label">Buy Signals</div></div>
+    <div class="stat-card"><div class="stat-value orange">${sellTotal.toLocaleString()}</div><div class="stat-label">Sell Signals</div></div>
+    <div class="stat-card"><div class="stat-value">${(buyTotal+sellTotal > 0 ? Math.round(buyTotal/(buyTotal+sellTotal)*100) : '—')}${buyTotal+sellTotal > 0 ? '%' : ''}</div><div class="stat-label">Bull Ratio</div></div>
+  `;
+
+  // Stock rankings
+  document.getElementById('stocks-header-count').textContent = `${sortedStocks.length} stocks`;
+  const stocksGrid = document.getElementById('stocks-grid');
+  if (sortedStocks.length === 0) {
+    stocksGrid.innerHTML = `<div class="no-data-msg">No stocks identified in analyzed posts.</div>`;
+  } else {
+    stocksGrid.innerHTML = '';
+    sortedStocks.forEach(s => {
+      const total = s.buy + s.sell + s.hold + s.mention;
+      const card = document.createElement('div');
+      card.className = 'stock-rank-card';
+      const pills = [
+        s.buy     ? `<span class="stock-count-pill intent-buy">${s.buy} buy</span>` : '',
+        s.sell    ? `<span class="stock-count-pill intent-sell">${s.sell} sell</span>` : '',
+        s.hold    ? `<span class="stock-count-pill intent-hold">${s.hold} hold</span>` : '',
+        s.mention ? `<span class="stock-count-pill intent-mention">${s.mention} mention</span>` : '',
+      ].filter(Boolean).join('');
+      card.innerHTML = `
+        <div class="stock-rank-name">${esc(s.name)}</div>
+        ${s.code ? `<div class="stock-rank-code">${esc(s.code)}</div>` : '<div class="stock-rank-code">&nbsp;</div>'}
+        <div class="stock-rank-pills">${pills}</div>
+        <div class="stock-rank-total">${total} post${total !== 1 ? 's' : ''}</div>
+      `;
+      stocksGrid.appendChild(card);
+    });
+  }
+
+  // Analyzed post list — join with allPosts for metadata
+  const postMeta = {};
+  allPosts.forEach(p => { if (p.note_id) postMeta[p.note_id] = p; });
+
+  document.getElementById('analyzed-posts-count').textContent = `${analyzed.length} posts`;
+  const list = document.getElementById('analyzed-list');
+  list.innerHTML = '';
+
+  analyzed.forEach(a => {
+    const p = postMeta[a.note_id] || {};
+    const date = p.time ? new Date(p.time).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '';
+    const item = document.createElement('div');
+    item.className = 'analyzed-item';
+    item.innerHTML = `
+      <div class="analyzed-left">
+        <div class="analyzed-title">${esc(p.title || a.note_id)}</div>
+        <div class="analyzed-meta">
+          ${p.nickname ? `<strong>${esc(p.nickname)}</strong> · ` : ''}${date}
+          ${p.source_keyword ? ` · 🔍 ${esc(p.source_keyword)}` : ''}
+        </div>
+        ${a.summary ? `<div class="analyzed-summary">${esc(a.summary)}</div>` : ''}
+        ${(a.stocks||[]).length ? makeStockPills(a.stocks) : '<div class="no-stocks" style="font-size:12px">No stocks identified</div>'}
+      </div>
+      <div class="analyzed-right">
+        <div>
+          ${p.note_url ? `<a class="analyzed-link" href="${esc(p.note_url)}" target="_blank" rel="noopener">View ↗</a>` : ''}
+          <div class="analyzed-stats-mini" style="margin-top:6px">
+            ${p.liked_count ? `❤️ ${fmt(p.liked_count)}` : ''}
+            ${p.comment_count ? `💬 ${fmt(p.comment_count)}` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+// ─── AI Analysis (Crawler tab) ────────────────────────────────────────────────
+function resetLoadingCards() {
+  document.querySelectorAll('[data-analysis-for]').forEach(div => {
+    if (div.querySelector('.mini-spinner')) {
+      div.innerHTML = `<div style="font-size:11px;color:#b0b0b8;font-style:italic;">Click <strong>✦ Analyze Posts</strong> to retry.</div>`;
+    }
+  });
+}
+
+async function analyzeAllPosts() {
+  const btn = document.getElementById('analyze-btn');
+  const filtered = activeFilter === 'all' ? allPosts : allPosts.filter(p => p.source_keyword === activeFilter);
+  const toAnalyze = filtered.filter(p => p.note_id && !analysisCache[p.note_id]);
+
+  if (filtered.length === 0) { addLog('warning', 'No posts to analyze. Load data first.'); return; }
+  if (toAnalyze.length === 0) {
+    if (!confirm(`All ${filtered.length} posts are already analyzed.\n\nRe-analyze and overwrite existing results?`)) return;
+    // Clear cache for visible posts and reanalyze all
+    filtered.forEach(p => { if (p.note_id) delete analysisCache[p.note_id]; });
+    toAnalyze.push(...filtered.filter(p => p.note_id));
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Analyzing…';
+
+  const cached = filtered.length - toAnalyze.length;
+  addLog('info', `Analyzing ${toAnalyze.length} new posts${cached ? ` (${cached} already cached)` : ''}…`);
+
+  toAnalyze.forEach(p => {
+    const div = document.querySelector(`[data-analysis-for="${CSS.escape(p.note_id)}"]`);
+    if (div) div.innerHTML = `<div class="analysis-loading"><span class="mini-spinner"></span>Analyzing…</div>`;
+  });
+
+  const CHUNK = 20;
+  let done = 0, stopped = false;
+
+  for (let i = 0; i < toAnalyze.length && !stopped; i += CHUNK) {
+    const chunk = toAnalyze.slice(i, i + CHUNK);
+    try {
+      const res = await fetch('/api/analyze/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ posts: chunk.map(p => ({ note_id: p.note_id||'', title: p.title||'', desc: p.desc||'' })) })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        addLog('error', `Analysis failed: ${err.detail || res.statusText}`);
+        resetLoadingCards(); stopped = true; break;
+      }
+
+      const data = await res.json();
+      (data.results || []).forEach(r => {
+        analysisCache[r.note_id] = r;
+        const div = document.querySelector(`[data-analysis-for="${CSS.escape(r.note_id)}"]`);
+        if (div) renderAnalysisInto(div, r);
+      });
+      done += data.results.length;
+
+      if (data.rate_limited) {
+        addLog('warning', `Rate limit reached — ${done} analyzed, ${toAnalyze.length - done} skipped. Try again later.`);
+        resetLoadingCards(); stopped = true; break;
+      }
+      addLog('info', `Analyzed ${done} / ${toAnalyze.length} posts`);
+    } catch (e) {
+      addLog('error', `Request failed: ${e.message}`);
+      resetLoadingCards(); stopped = true; break;
+    }
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '✦ Analyze Posts';
+  if (!stopped) addLog('success', `Analysis complete — ${done} posts analyzed.`);
+
+  // Refresh analysis tab if it's active
+  if (document.getElementById('tab-analysis').classList.contains('active')) renderAnalysisSummary();
+}
+
+// ─── Crawler control ──────────────────────────────────────────────────────────
+async function startCrawler() {
+  const keywords = document.getElementById('keywords').value.trim();
+  if (!keywords) { alert('Please enter at least one keyword.'); return; }
+  const body = {
+    platform: 'xhs', login_type: document.getElementById('login-type').value,
+    crawler_type: 'search', keywords, save_option: 'jsonl',
+    enable_comments: true, enable_sub_comments: false, start_page: 1, headless: false,
+  };
+  try {
+    const res = await fetch('/api/crawler/start', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    if (!res.ok) { addLog('error', (await res.json()).detail || 'Failed to start'); return; }
+    setRunning(true);
+    addLog('success', `Crawler started — keywords: "${keywords}"`);
+  } catch (e) { addLog('error', `Cannot reach API: ${e.message}`); }
+}
+
+async function stopCrawler() {
+  try { await fetch('/api/crawler/stop', { method:'POST' }); addLog('warning', 'Stop signal sent.'); }
+  catch (e) { addLog('error', `Stop failed: ${e.message}`); }
+}
+
+// ─── Status ───────────────────────────────────────────────────────────────────
+async function pollStatus() {
+  try {
+    const res = await fetch('/api/crawler/status');
+    if (res.ok) applyStatus((await res.json()).status);
+  } catch (_) {}
+  setTimeout(pollStatus, 3000);
+}
+
+function applyStatus(status) {
+  const pill = document.getElementById('status-pill');
+  pill.className = 'status-pill s-' + (status || 'idle');
+  document.getElementById('status-text').textContent = { idle:'Idle', running:'Running…', stopping:'Stopping…', error:'Error' }[status] || status;
+  const running = status === 'running';
+  if (running !== crawlerRunning) {
+    setRunning(running);
+    if (!running && crawlerRunning) setTimeout(loadData, 1500);
+  }
+  crawlerRunning = running;
+}
+
+function setRunning(running) {
+  document.getElementById('start-btn').disabled = running;
+  document.getElementById('stop-btn').disabled  = !running;
+  document.getElementById('start-btn').innerHTML = running ? '<span class="spinner"></span>Running…' : '▶ Start Crawling';
+}
+
+// ─── WebSockets ───────────────────────────────────────────────────────────────
+function connectWebSockets() { connectLogWs(); connectStatusWs(); }
+
+function connectLogWs() {
+  const dot = document.getElementById('ws-dot');
+  try {
+    logWs = new WebSocket(`ws://${location.host}/api/ws/logs`);
+    logWs.onopen  = () => dot.className = 'ws-indicator ws-on';
+    logWs.onclose = () => { dot.className = 'ws-indicator ws-off'; setTimeout(connectLogWs, 3000); };
+    logWs.onerror = () => dot.className = 'ws-indicator ws-off';
+    logWs.onmessage = e => { try { const d = JSON.parse(e.data); addLog(d.level, d.message, d.timestamp); } catch(_) { addLog('info', e.data); } };
+  } catch(_) {}
+}
+
+function connectStatusWs() {
+  try {
+    statusWs = new WebSocket(`ws://${location.host}/api/ws/status`);
+    statusWs.onmessage = e => { try { applyStatus(JSON.parse(e.data).status); } catch(_) {} };
+    statusWs.onclose = () => setTimeout(connectStatusWs, 3000);
+  } catch(_) {}
+}
+
+// ─── Logs ─────────────────────────────────────────────────────────────────────
+let logCount = 0;
+function addLog(level, msg, ts) {
+  const out = document.getElementById('log-output');
+  if (logCount === 0) out.innerHTML = '';
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  const time = ts || new Date().toTimeString().slice(0,8);
+  line.innerHTML = `<span class="ts">${time}</span><span class="lv lv-${level}">${level.toUpperCase()}</span><span class="msg-${level}">${esc(msg)}</span>`;
+  out.appendChild(line);
+  logCount++;
+  while (out.children.length > 800) out.removeChild(out.firstChild);
+  out.scrollTop = out.scrollHeight;
+}
+
+function clearLogs() {
+  document.getElementById('log-output').innerHTML = '<div class="log-placeholder">Logs cleared.</div>';
+  logCount = 0;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function parseTags(tagList) {
+  if (!tagList) return [];
+  if (Array.isArray(tagList)) return tagList.map(t => typeof t === 'object' ? (t.name||'') : t).filter(Boolean);
+  return String(tagList).split(',').map(s => s.trim()).filter(Boolean);
+}
+function fmt(v) { return (!v && v !== 0) ? '—' : String(v); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>

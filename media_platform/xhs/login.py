@@ -72,15 +72,20 @@ class XiaoHongShuLogin(AbstractLogin):
         if "请通过验证" in await self.context_page.content():
             utils.logger.info("[XiaoHongShuLogin.check_login_state] CAPTCHA appeared, please verify manually.")
 
-        # 3. Compatibility fallback: Original Cookie-based change detection
+        # 3. Cookie fallback: web_session changes during QR setup AND again on actual login.
+        # Require the profile button to also be visible to avoid a false positive on QR setup.
         current_cookie = await self.browser_context.cookies()
         _, cookie_dict = utils.convert_cookies(current_cookie)
         current_web_session = cookie_dict.get("web_session")
-        
-        # If web_session has changed, consider the login successful
         if current_web_session and current_web_session != no_logged_in_session:
-            utils.logger.info("[XiaoHongShuLogin.check_login_state] Login status confirmed by Cookie (web_session changed).")
-            return True
+            try:
+                user_profile_selector = "xpath=//a[contains(@href, '/user/profile/')]//span[text()='我']"
+                is_logged_in = await self.context_page.is_visible(user_profile_selector, timeout=2000)
+                if is_logged_in:
+                    utils.logger.info("[XiaoHongShuLogin.check_login_state] Login status confirmed by Cookie + UI.")
+                    return True
+            except Exception:
+                pass
 
         return False
 
@@ -192,33 +197,28 @@ class XiaoHongShuLogin(AbstractLogin):
         _, cookie_dict = utils.convert_cookies(current_cookie)
         no_logged_in_session = cookie_dict.get("web_session")
 
-        # show login qrcode
-        # fix issue #12
-        # we need to use partial function to call show_qrcode function and run in executor
-        # then current asyncio event loop will not be blocked
-        partial_show_qrcode = functools.partial(utils.show_qrcode, base64_qrcode_img)
-        asyncio.get_running_loop().run_in_executor(executor=None, func=partial_show_qrcode)
-
-        utils.logger.info(f"[XiaoHongShuLogin.login_by_qrcode] waiting for scan code login, remaining time is 120s")
+        utils.logger.info("[XiaoHongShuLogin.login_by_qrcode] QR code visible in browser — please scan it with the XiaoHongShu app.")
         try:
             await self.check_login_state(no_logged_in_session)
         except RetryError:
             utils.logger.info("[XiaoHongShuLogin.login_by_qrcode] Login xiaohongshu failed by qrcode login method ...")
             sys.exit()
 
-        wait_redirect_seconds = 5
-        utils.logger.info(f"[XiaoHongShuLogin.login_by_qrcode] Login successful then wait for {wait_redirect_seconds} seconds redirect ...")
-        await asyncio.sleep(wait_redirect_seconds)
+        utils.logger.info("[XiaoHongShuLogin.login_by_qrcode] Login confirmed, waiting for session to fully establish ...")
+        await asyncio.sleep(3)
+        await self.context_page.reload(wait_until="domcontentloaded")
+        await asyncio.sleep(2)
 
     async def login_by_cookies(self):
         """login xiaohongshu website by cookies"""
         utils.logger.info("[XiaoHongShuLogin.login_by_cookies] Begin login xiaohongshu by cookie ...")
-        for key, value in utils.convert_str_cookie_to_dict(self.cookie_str).items():
-            if key != "web_session":  # Only set web_session cookie attribute
-                continue
-            await self.browser_context.add_cookies([{
-                'name': key,
-                'value': value,
-                'domain': ".rednote.com" if config.XHS_INTERNATIONAL else ".xiaohongshu.com",
-                'path': "/"
-            }])
+        domain = ".rednote.com" if config.XHS_INTERNATIONAL else ".xiaohongshu.com"
+        index_url = "https://www.rednote.com" if config.XHS_INTERNATIONAL else "https://www.xiaohongshu.com"
+        cookies = [
+            {'name': key, 'value': value, 'domain': domain, 'path': '/'}
+            for key, value in utils.convert_str_cookie_to_dict(self.cookie_str).items()
+        ]
+        await self.browser_context.add_cookies(cookies)
+        await self.context_page.goto(index_url, wait_until="domcontentloaded")
+        await asyncio.sleep(2)
+        utils.logger.info("[XiaoHongShuLogin.login_by_cookies] Cookies injected and page reloaded.")
